@@ -122,13 +122,31 @@ browser's. Optional install:
 ## Going deeper — capture your *own* packets (tcpdump + Wireshark + pyja3)
 
 The echo service computes the fingerprint for you. To really understand it,
-capture the ClientHello yourself and compute JA3 locally:
+capture the ClientHello yourself and compute JA3 locally.
+
+### One-shot (recommended): `capture_and_ja3.sh`
 
 ```bash
-# 1) capture TLS handshakes to a pcap (port 443)
-sudo tcpdump -i any -w handshake.pcap 'tcp port 443'
+sudo ./capture_and_ja3.sh                 # defaults to tls.peet.ws on your real iface
+sudo ./capture_and_ja3.sh tls.peet.ws en0 # or name host + interface
+```
 
-# 2) in another terminal, generate traffic with different clients
+The script starts the capture, generates fresh handshakes with `curl` and
+`python-requests` **while it is running**, stops it, and prints the JA3 hashes.
+It avoids the three classic mistakes:
+
+- capturing on `-i any` (unreliable on macOS) instead of the real interface,
+- capturing *unfiltered* so the pcap is drowned in background OS HTTPS noise,
+- generating the traffic when the capture isn't actually running yet
+  (→ the pcap has **no ClientHello** and `tls.handshake.type == 1` shows nothing).
+
+### Manual version (understand each step)
+
+```bash
+# 1) capture ONLY the target host on your real interface (find it: route get <host>)
+sudo tcpdump -i en0 -w handshake.pcap 'host tls.peet.ws and tcp port 443'
+
+# 2) in another terminal — WHILE tcpdump is running — generate traffic
 curl -s https://tls.peet.ws/api/all >/dev/null
 python3 -c "import requests; requests.get('https://tls.peet.ws/api/all')"
 
@@ -136,6 +154,12 @@ python3 -c "import requests; requests.get('https://tls.peet.ws/api/all')"
 pip install pyja3
 python3 -m ja3 handshake.pcap        # or: ja3 -a handshake.pcap
 ```
+
+> Troubleshooting: if Wireshark's `tls.handshake.type == 1` filter shows
+> nothing, your capture didn't contain a fresh handshake to the target. Check
+> with `tcpdump -r handshake.pcap 'host <ip> and tcp[tcpflags] & tcp-syn != 0'` —
+> zero SYNs means the traffic and the capture didn't overlap. Use the one-shot
+> script above, which makes them overlap by construction.
 
 Open `handshake.pcap` in **Wireshark** and filter on `tls.handshake.type == 1`
 (ClientHello). Things to look for:
@@ -159,6 +183,7 @@ Open `handshake.pcap` in **Wireshark** and filter on `tls.handshake.type == 1`
 |------|---------|
 | `ip_classifier.py` | IP → ASN/org resolver + datacenter/ISP classifier (stdlib) |
 | `fingerprint_compare.sh` | Per-client JA3/JA4 comparison from one IP |
+| `capture_and_ja3.sh` | Capture your own ClientHellos + compute JA3 (one-shot) |
 | `requirements.txt` | Nothing for Part 1; `requests`/`pyja3` for the deep TLS part |
 | `LICENSE` | MIT |
 | `PUSH_TO_GITHUB.md` | How to publish this repo |
