@@ -77,14 +77,20 @@ echo "captured $COUNT packets to $OUT"
 CH=$(tcpdump -r "$OUT" 2>/dev/null | wc -l)
 echo
 
-# 4) compute JA3 if pyja3 is available.
-if python3 -c "import ja3" 2>/dev/null; then
+# 4) explain the fingerprints.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$HERE/ja3_explain.py" ] && { command -v tshark >/dev/null 2>&1 || \
+     [ -x /Applications/Wireshark.app/Contents/MacOS/tshark ]; }; then
+    # Richest output: cleartext JA3 + which fields differ + GREASE flag.
+    python3 "$HERE/ja3_explain.py" "$OUT"
+elif python3 -c "import ja3" 2>/dev/null; then
     echo "=== JA3 (pyja3) — expect DIFFERENT hashes per client, same IP ==="
     python3 -m ja3 "$OUT"
 else
-    echo "pyja3 not installed. To see the JA3 hashes:"
-    echo "    python3 -m pip install --user pyja3"
-    echo "    python3 -m ja3 $OUT"
+    echo "For the JA3 breakdown install either Wireshark (for ja3_explain.py):"
+    echo "    brew install --cask wireshark   &&   python3 ja3_explain.py $OUT"
+    echo "or pyja3:"
+    echo "    python3 -m pip install --user pyja3   &&   python3 -m ja3 $OUT"
 fi
 
 echo

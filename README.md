@@ -132,13 +132,55 @@ sudo ./capture_and_ja3.sh tls.peet.ws en0 # or name host + interface
 ```
 
 The script starts the capture, generates fresh handshakes with `curl` and
-`python-requests` **while it is running**, stops it, and prints the JA3 hashes.
-It avoids the three classic mistakes:
+`python-requests` **while it is running**, stops it, and then runs
+`ja3_explain.py` to break the fingerprints down. It avoids the three classic
+mistakes:
 
 - capturing on `-i any` (unreliable on macOS) instead of the real interface,
 - capturing *unfiltered* so the pcap is drowned in background OS HTTPS noise,
 - generating the traffic when the capture isn't actually running yet
   (→ the pcap has **no ClientHello** and `tls.handshake.type == 1` shows nothing).
+
+### Explain the fingerprints in text: `ja3_explain.py`
+
+Reading a ClientHello by hand in Wireshark is instructive once; after that, let
+`ja3_explain.py` compute the JA3 for each client from the pcap and show you
+*why* they differ. It shells out to `tshark` (installed with Wireshark), so no
+extra Python deps:
+
+```bash
+python3 ja3_explain.py handshake.pcap             # labels: curl, python-requests
+python3 ja3_explain.py handshake.pcap curl python # custom labels, in capture order
+```
+
+Example output (same machine, same IP, two clients):
+
+```
+CLIENT: curl
+  192.168.0.133:61668  ->  205.185.123.167   SNI=tls.peet.ws
+  cipher suites (GREASE-stripped): 49   extensions: 7
+  GREASE: absent               -> tool/script-like (curl, requests, ...)
+  JA3 : 771,4866-4867-4865-49200-...-10-255,43-51-0-11-10-13-16,29-23-24-25,0
+  MD5 : 2bab0327a296230f9f6427341e716ea0
+
+CLIENT: python-requests
+  192.168.0.133:61670  ->  205.185.123.167   SNI=tls.peet.ws
+  cipher suites (GREASE-stripped): 18   extensions: 12
+  GREASE: absent               -> tool/script-like (curl, requests, ...)
+  JA3 : 771,4866-4867-4865-49196-...-103-255,0-11-10-16-22-23-49-13-43-45-51-21,29-23-...,0-1-2
+  MD5 : a48c0d5f95b1ef98f560f324fd275da1
+
+COMPARISON
+  same source IP : YES (192.168.0.133)
+  JA3 digests    : ALL DIFFERENT
+  fields differing between 'curl' and 'python-requests': Ciphers, Extensions, EllipticCurves, ECPointFormats
+```
+
+How to read it: **same source IP, two different MD5s.** curl offers 49 cipher
+suites, requests only 18, in a different order, with a different extension set —
+so every JA3 field but the TLS version differs. Neither shows GREASE, which is
+exactly why both read as "not a browser". Swap in `curl-impersonate` and you'd
+see GREASE appear and the JA3 line up with a real Chrome/Firefox.
 
 ### Manual version (understand each step)
 
@@ -184,6 +226,7 @@ Open `handshake.pcap` in **Wireshark** and filter on `tls.handshake.type == 1`
 | `ip_classifier.py` | IP → ASN/org resolver + datacenter/ISP classifier (stdlib) |
 | `fingerprint_compare.sh` | Per-client JA3/JA4 comparison from one IP |
 | `capture_and_ja3.sh` | Capture your own ClientHellos + compute JA3 (one-shot) |
+| `ja3_explain.py` | Break down each client's JA3 from a pcap (via tshark) + GREASE |
 | `requirements.txt` | Nothing for Part 1; `requests`/`pyja3` for the deep TLS part |
 | `LICENSE` | MIT |
 | `PUSH_TO_GITHUB.md` | How to publish this repo |
