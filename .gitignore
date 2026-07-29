@@ -1,0 +1,19 @@
+# packet captures (never commit these)
+*.pcap
+*.pcapng
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# editors / IDEs
+.vscode/
+.idea/
+*.swp

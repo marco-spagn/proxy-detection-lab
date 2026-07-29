@@ -1,0 +1,9 @@
+# ip_classifier.py needs NOTHING — it is Python 3 standard library only.
+#   (certifi is optional: if present it is used to avoid the macOS
+#    CERTIFICATE_VERIFY_FAILED error on the HTTPS sources. `pip install certifi`.)
+#
+# The packages below are ONLY for the optional "deep" TLS-capture part of the
+# lab described in the README (capturing your own packets and computing JA3):
+requests    # used by fingerprint_compare.sh's python client + the deep example
+pyja3       # compute JA3 hashes locally from a captured .pcap
+# certifi   # optional; uncomment if you want the HTTPS ASN sources to verify on macOS
